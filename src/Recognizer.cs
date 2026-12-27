@@ -40,6 +40,7 @@ namespace TouchGesture231
 
         public double Sensitivity = 1.0; // 클수록 짧게 긁어도 인식
         public event Action<int, Dir> Gesture;
+        public event Action Released; // 모든 손가락이 떨어졌을 때
 
         readonly Dictionary<int, Track> tracks = new Dictionary<int, Track>();
         readonly HashSet<int> palms = new HashSet<int>();
@@ -73,7 +74,7 @@ namespace TouchGesture231
                 t.X = c.X; t.Y = c.Y;
             }
             if (tracks.Count > max) max = tracks.Count;
-            if (tracks.Count == 0) Reset();
+            if (tracks.Count == 0) End();
         }
 
         /// 입력이 끊겼을 때 타이머가 호출한다.
@@ -82,7 +83,14 @@ namespace TouchGesture231
         void Finish()
         {
             if (max >= 2 && !consumed && tracks.Count == max) Evaluate(lastTime);
+            End();
+        }
+
+        void End()
+        {
+            bool touched = max > 0;
             Reset();
+            if (touched && Released != null) Released();
         }
 
         public void Reset() { tracks.Clear(); palms.Clear(); max = 0; consumed = false; }

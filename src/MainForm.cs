@@ -8,11 +8,11 @@ namespace TouchGesture231
 {
     class MainForm : Form
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
         readonly Settings cfg = Settings.Load();
         readonly Browsers browsers; readonly TouchpadReader reader; readonly Recognizer rec = new Recognizer(); readonly Toast toast = new Toast();
         readonly NotifyIcon tray = new NotifyIcon(); readonly Timer idle = new Timer { Interval = 150 };
-        readonly uint showMsg; bool exiting, paused, startHidden, browserTab = true;
+        readonly uint showMsg; readonly Timer later = new Timer { Interval = 120 }; string pending; bool touching, taskViewAtStart, conflict; bool exiting, paused, startHidden, browserTab = true;
 
         PadView pad; Panel rows, banner; Label bannerText; FlatBtn bannerBtn, padSettings, pauseBtn, tabB, tabO; ToolStripMenuItem pauseItem;
 
@@ -28,9 +28,14 @@ namespace TouchGesture231
             Build();
 
             rec.Sensitivity = cfg.Factor; rec.Gesture += OnGesture;
+            rec.Released += () => { if (pending != null) { later.Stop(); later.Start(); } };
+            later.Tick += (s, e) => { later.Stop(); RunPending(); };
             reader = new TouchpadReader();
             reader.Frame += (f, ms) =>
             {
+                bool any = false; foreach (var c in f) any |= c.Tip;
+                if (any && !touching) taskViewAtStart = Actions.TaskViewOpen();
+                touching = any;
                 if (!paused) rec.Frame(f, ms);
                 if (Visible) { pad.PadW = reader.PadW; pad.PadH = reader.PadH; pad.Feed(f); }
             };
@@ -126,8 +131,10 @@ namespace TouchGesture231
         void RefreshBanner()
         {
             bool on = WindowsGestures.Active;
-            banner.BackColor = on ? Ui.Warn : Ui.Tint; bannerText.ForeColor = on ? Ui.WarnInk : Ui.Accent;
+            bool warn = on || conflict;
+            banner.BackColor = warn ? Ui.Warn : Ui.Tint; bannerText.ForeColor = warn ? Ui.WarnInk : Ui.Accent;
             bannerText.Text = on ? "Windows 기본 세·네 손가락 제스처가 켜져 있습니다. 끄지 않으면 두 동작이 함께 실행됩니다."
+                : conflict ? "Windows 기본 제스처가 아직 동작하고 있습니다. 로그아웃했다가 다시 로그인하면 꺼집니다."
                 : "Windows 기본 세·네 손가락 제스처가 꺼져 있어, 이 프로그램의 제스처만 동작합니다.";
             bannerBtn.Text = on ? "끄기" : "되돌리기"; bannerBtn.Visible = on || WindowsGestures.HasBackup;
         }
@@ -137,7 +144,7 @@ namespace TouchGesture231
             bool off = WindowsGestures.Active;
             try { if (off) WindowsGestures.TurnOff(); else WindowsGestures.Restore(); }
             catch (Exception e) { MessageBox.Show(this, "설정을 바꾸지 못했습니다.\n" + e.Message, Text); return; }
-            RefreshBanner();
+            conflict = false; RefreshBanner();
             MessageBox.Show(this, (off ? "Windows 기본 제스처를 껐습니다." : "Windows 기본 제스처를 원래대로 되돌렸습니다.") +
                 "\n\nPC에 따라 바로 적용되지 않을 수 있습니다. 그럴 때는 로그아웃했다가 다시 로그인하세요.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
@@ -152,7 +159,7 @@ namespace TouchGesture231
 
         void TogglePause()
         {
-            paused = !paused; rec.Reset(); pauseItem.Checked = paused; pauseBtn.Text = paused ? "다시 시작" : "일시 정지";
+            paused = !paused; rec.Reset(); pending = null; pauseItem.Checked = paused; pauseBtn.Text = paused ? "다시 시작" : "일시 정지";
             tray.Text = Text + (paused ? " (일시 정지)" : ""); RefreshPad();
         }
 
@@ -168,7 +175,22 @@ namespace TouchGesture231
             }
             bool br = target != IntPtr.Zero && browsers.Is(Native.ExeName(target));
             string id = (br ? cfg.Browser : cfg.Other)[key];
+            pending = null;
+            if (Actions.IsGlobal(id)) { pending = id; return; } // 손을 모두 뗀 뒤 실행
             if (Actions.Run(id, target) && cfg.Toast) toast.Say(Actions.Get(id).Name);
+        }
+
+        void RunPending()
+        {
+            string id = pending; pending = null;
+            if (id == null || paused) return;
+            // 손을 댈 때는 없던 작업 보기가 저절로 열렸다면 Windows 기본 제스처가 아직 살아 있는 것이다
+            if (id == "taskview" && !taskViewAtStart && Actions.TaskViewOpen())
+            {
+                if (!conflict) { conflict = true; RefreshBanner(); }
+                return;
+            }
+            Actions.Run(id, IntPtr.Zero); // 화면 전체가 바뀌는 동작이라 알림은 띄우지 않는다
         }
 
         void PickBrowsers()

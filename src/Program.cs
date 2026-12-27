@@ -8,8 +8,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Lee Sangil")]
 [assembly: AssemblyCopyright("Made by Lee Sangil")]
 [assembly: AssemblyDescription("터치패드 제스처로 브라우저와 창을 조작하는 프로그램")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 namespace TouchGesture231
 {

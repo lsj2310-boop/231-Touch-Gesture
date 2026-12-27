@@ -1,6 +1,6 @@
 Unicode true
 !include "MUI2.nsh"
-!define VER "1.0.0"
+!define VER "1.0.1"
 !define NAME "231 터치 제스처"
 !define UN "Software\Microsoft\Windows\CurrentVersion\Uninstall\231TouchGesture"
 Name "${NAME}"

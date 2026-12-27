@@ -48,6 +48,16 @@ namespace TouchGesture231
             return shell.Contains(Native.ClassName(h)) ? IntPtr.Zero : h;
         }
 
+        /// 손을 모두 뗀 뒤에 실행해야 하는 동작. 남은 손가락의 움직임이 작업 보기 등을 닫을 수 있다.
+        public static bool IsGlobal(string id) { return id == "alttab" || id == "taskview" || id == "showdesk" || id == "deskleft" || id == "deskright"; }
+
+        /// '열린 창 모두 보기' 화면이 떠 있는지 (Windows 11 / Windows 10)
+        public static bool TaskViewOpen()
+        {
+            string c = Native.ClassName(Native.GetForegroundWindow());
+            return c == "XamlExplorerHostIslandWindow" || c == "MultitaskingViewFrame";
+        }
+
         const int WS_CAPTION = 0xC00000, WS_MAXIMIZEBOX = 0x10000, WS_MINIMIZEBOX = 0x20000;
 
         public static bool Run(string id, IntPtr target)
@@ -57,8 +67,11 @@ namespace TouchGesture231
             // Ctrl·Shift·Alt·Win을 누르고 있으면 다른 단축키가 되어 버리므로 실행하지 않는다
             foreach (int k in new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }) if (Native.GetAsyncKeyState(k) < 0) return false;
 
-            bool global = id == "alttab" || id == "taskview" || id == "showdesk" || id == "deskleft" || id == "deskright";
-            if (!global && target == IntPtr.Zero) return false;
+            // Win+Tab은 열려 있을 때 누르면 닫히므로 이미 열려 있으면 보내지 않는다
+            bool tv = TaskViewOpen();
+            if (id == "taskview" && tv) return false;
+            if (tv && !IsGlobal(id)) return id == "closewin" && Send(new ushort[] { 0x1B });
+            if (!IsGlobal(id) && target == IntPtr.Zero) return false;
 
             switch (id)
             {
